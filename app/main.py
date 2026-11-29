@@ -29,6 +29,7 @@ import sys
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 import io
+import json
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -397,6 +398,92 @@ def get_cached_employee_explanation(display_id: str, _explainer: CalibratedAgeEx
     return _explainer.explain_instance(X_clean.iloc[[0]], top_k=4)
 
 
+@st.cache_data(show_spinner=False)
+def load_fairness_benchmark() -> Dict[str, Dict[str, str]]:
+    """Read held-out test FPR/FNR from final_holdout_metrics.json with safe fallback."""
+    fallback = {
+        "Female": {"FPR": "31.00%", "FNR": "31.25%"},
+        "Male": {"FPR": "19.73%", "FNR": "32.26%"},
+        "40 and Over": {"FPR": "14.12%", "FNR": "50.00%"},
+        "Under 40": {"FPR": "29.63%", "FNR": "22.58%"},
+    }
+    metrics_path = project_root / "reports" / "experiments" / "final_holdout_metrics.json"
+    if not metrics_path.exists():
+        return fallback
+    try:
+        with open(metrics_path, "r", encoding="utf-8") as f:
+            subgroups = json.load(f)["baseline_model"]["subgroups_at_day2_threshold"]
+        parsed = {
+            k: {"FPR": f"{v['fpr'] * 100:.2f}%", "FNR": f"{v['fnr'] * 100:.2f}%"}
+            for k, v in subgroups.items()
+            if "fpr" in v and "fnr" in v
+        }
+        return parsed if parsed else fallback
+    except Exception:
+        return fallback
+
+
+@st.cache_data(show_spinner=False)
+def get_cached_global_drivers(_explainer: CalibratedAgeExcludedExplainer, top_n: int = 10) -> pd.DataFrame:
+    """Compute live global SHAP probability impacts once and cache across sessions."""
+    category_map = {
+        "OverTime": "Workload",
+        "TotalWorkingYears": "Career Stage",
+        "JobRole": "Role & Compensation",
+        "YearsSinceLastPromotion": "Career Progression",
+        "NumCompaniesWorked": "Work History",
+        "StockOptionLevel": "Financial Retention",
+        "Department": "Organizational",
+        "YearsWithManagerRatio": "Management",
+        "SatisfactionIndex": "Sentiment",
+        "DistanceFromHome": "Workplace Flexibility",
+        "BusinessTravel": "Workplace Flexibility",
+        "MonthlyIncome": "Role & Compensation",
+        "YearsAtCompany": "Career Stage",
+        "YearsInCurrentRole": "Career Progression",
+        "WorkLifeBalance": "Workload",
+        "JobSatisfaction": "Sentiment",
+        "EnvironmentSatisfaction": "Sentiment",
+    }
+    fallback_drivers = pd.DataFrame([
+        {"Feature": "Overtime Workload", "Mean_Prob_Impact_%": 4.89, "Category": "Workload"},
+        {"Feature": "Total Career Experience", "Mean_Prob_Impact_%": 4.73, "Category": "Career Stage"},
+        {"Feature": "Job Role / Title", "Mean_Prob_Impact_%": 4.46, "Category": "Role & Compensation"},
+        {"Feature": "Years Since Last Promotion", "Mean_Prob_Impact_%": 3.34, "Category": "Career Progression"},
+        {"Feature": "Prior Companies Count", "Mean_Prob_Impact_%": 3.15, "Category": "Work History"},
+        {"Feature": "Stock Option Level", "Mean_Prob_Impact_%": 3.02, "Category": "Financial Retention"},
+        {"Feature": "Department", "Mean_Prob_Impact_%": 2.98, "Category": "Organizational"},
+        {"Feature": "Managerial Stability Ratio", "Mean_Prob_Impact_%": 2.82, "Category": "Management"},
+        {"Feature": "Workplace Sentiment Index", "Mean_Prob_Impact_%": 2.36, "Category": "Sentiment"},
+        {"Feature": "Commute Distance", "Mean_Prob_Impact_%": 2.19, "Category": "Workplace Flexibility"},
+    ])
+    try:
+        imp_df = _explainer.get_global_importance(top_n=top_n)
+        if imp_df.empty:
+            return fallback_drivers
+        return pd.DataFrame({
+            "Feature": imp_df["display_feature"],
+            "Mean_Prob_Impact_%": (imp_df["mean_abs_prob_impact"] * 100).round(2),
+            "Category": imp_df["raw_feature"].map(category_map).fillna("Workforce Factor"),
+        })
+    except Exception:
+        return fallback_drivers
+
+
+@st.cache_data(show_spinner=False)
+def get_representative_default_profile(_df: pd.DataFrame) -> Dict[str, Any]:
+    """Build a neutral baseline employee record from dataset medians and modes."""
+    profile: Dict[str, Any] = {}
+    for col in _df.columns:
+        if pd.api.types.is_numeric_dtype(_df[col]) and not pd.api.types.is_bool_dtype(_df[col]):
+            med = _df[col].median()
+            profile[col] = int(round(med)) if pd.api.types.is_integer_dtype(_df[col]) else float(med)
+        else:
+            mode_vals = _df[col].mode()
+            profile[col] = mode_vals.iloc[0] if not mode_vals.empty else _df[col].iloc[0]
+    return profile
+
+
 try:
     data = get_app_data()
     explainer = get_calibrated_explainer()
@@ -653,7 +740,7 @@ if page == "Overview":
         st.markdown('<div class="card-header-title">Department Flight Risk Distribution</div>', unsafe_allow_html=True)
         st.markdown('<div class="card-header-sub">Calibrated risk tier composition across enterprise divisions</div>', unsafe_allow_html=True)
         
-        dept_risk = data_risk.groupby(["Department", "Risk_Level"]).size().unstack(fill_value=0).reset_index()
+        dept_risk = df_risk.groupby(["Department", "Risk_Level"]).size().unstack(fill_value=0).reset_index()
         for col in ["Low", "Medium", "High"]:
             if col not in dept_risk.columns:
                 dept_risk[col] = 0
@@ -676,11 +763,11 @@ if page == "Overview":
         st.markdown('<div class="card-header-title">Historical Baseline vs. Predicted High Risk</div>', unsafe_allow_html=True)
         st.markdown('<div class="card-header-sub">Comparing historical attrition rates against forward-looking predicted flight risk</div>', unsafe_allow_html=True)
         
-        dept_comp = data.groupby("Department").agg(
+        dept_comp = df_filtered.groupby("Department").agg(
             Headcount=("EmployeeNumber", "count"),
             Historical_Rate=("Attrition", lambda x: (x == "Yes").mean() * 100)
         ).reset_index().merge(
-            data_risk.groupby("Department").agg(
+            df_risk.groupby("Department").agg(
                 Predicted_High_Risk=("Risk_Level", lambda x: (x == "High").mean() * 100)
             ).reset_index(),
             on="Department", how="left"
@@ -726,14 +813,14 @@ if page == "Overview":
             use_container_width=True
         )
         
-    dept_tbl = data_risk.groupby("Department").agg(
+    dept_tbl = df_risk.groupby("Department").agg(
         Total_Headcount=("EmployeeNumber", "count"),
         High_Risk_Count=("Risk_Level", lambda x: (x == "High").sum()),
         Elevated_Alert_Count=("Risk_Level", lambda x: (x == "Medium").sum()),
         Avg_Monthly_Salary=("MonthlyIncome", "mean"),
         Avg_Tenure_Years=("YearsAtCompany", "mean")
     ).reset_index().merge(
-        data.groupby("Department").agg(
+        df_filtered.groupby("Department").agg(
             All_Records=("EmployeeNumber", "count"),
             Past_Attrition_Count=("Attrition", lambda x: (x == "Yes").sum())
         ).reset_index(),
@@ -945,10 +1032,11 @@ elif page == "What-If Simulator":
         sim_id = sim_selected.split(" - ")[0]
         base_emp = data_risk[data_risk["Employee_Display_ID"] == sim_id].iloc[0].to_dict()
         
-        # Calculate baseline probability directly through model
+        # Calculate raw model baseline (for counterfactual delta) & anchor displayed baseline to Directory honest score
         base_df = pd.DataFrame([base_emp])
         X_base, _ = prepare_calibrated_features(base_df)
-        base_prob = float(primary_model.predict_proba(X_base)[0, 1])
+        raw_base_prob = float(primary_model.predict_proba(X_base)[0, 1])
+        base_prob = float(base_emp.get("Calibrated_Probability", raw_base_prob))
         base_prob_pct = base_prob * 100
         
         st.divider()
@@ -1030,10 +1118,13 @@ elif page == "What-If Simulator":
                 sim_emp["YearsSinceLastPromotion"] = 0
                 sim_emp["JobLevel"] = min(5, int(base_emp.get("JobLevel", 1)) + 1)
                 
-            # Run model prediction on modified profile
+            # Run model prediction on modified profile and apply counterfactual delta to honest baseline
             sim_df = pd.DataFrame([sim_emp])
             X_sim, _ = prepare_calibrated_features(sim_df)
-            sim_prob = float(primary_model.predict_proba(X_sim)[0, 1])
+            raw_sim_prob = float(primary_model.predict_proba(X_sim)[0, 1])
+            
+            model_delta = raw_sim_prob - raw_base_prob
+            sim_prob = float(np.clip(base_prob + model_delta, 0.0, 1.0))
             sim_prob_pct = sim_prob * 100
             
             delta_prob_pct = sim_prob_pct - base_prob_pct
@@ -1107,8 +1198,8 @@ elif page == "What-If Simulator":
             c_stock = st.selectbox("Stock Option Level", [0, 1, 2, 3], index=1)
             
         if st.button("🚀 Calculate Calibrated Flight Risk", type="primary", use_container_width=True):
-            # Synthesize valid record from representative defaults
-            cust_emp = data.iloc[0].to_dict()
+            # Synthesize valid record from neutral dataset medians/modes
+            cust_emp = get_representative_default_profile(data).copy()
             cust_emp.update({
                 "Department": c_dept,
                 "JobRole": c_role,
@@ -1118,6 +1209,9 @@ elif page == "What-If Simulator":
                 "DistanceFromHome": c_dist,
                 "YearsAtCompany": c_tenure,
                 "YearsSinceLastPromotion": c_promo,
+                "YearsInCurrentRole": min(int(cust_emp.get("YearsInCurrentRole", 2)), c_tenure),
+                "YearsWithCurrManager": min(int(cust_emp.get("YearsWithCurrManager", 2)), c_tenure),
+                "TotalWorkingYears": max(int(cust_emp.get("TotalWorkingYears", 5)), c_tenure),
                 "WorkLifeBalance": c_wlb,
                 "JobSatisfaction": c_sat,
                 "EnvironmentSatisfaction": c_env,
@@ -1155,13 +1249,23 @@ elif page == "What-If Simulator":
 # PAGE 4: RISK DRIVERS & DEMOGRAPHIC FAIRNESS
 # =============================================================================
 elif page == "Risk Analysis & Fairness":
+    # Dynamically compute operational trigger metrics for active scope
+    ot_yes_df = df_filtered[df_filtered["OverTime"] == "Yes"]
+    ot_no_df = df_filtered[df_filtered["OverTime"] == "No"]
+    ot_yes_rate = (ot_yes_df["Attrition"] == "Yes").mean() if len(ot_yes_df) > 0 else 0.0
+    ot_no_rate = (ot_no_df["Attrition"] == "Yes").mean() if len(ot_no_df) > 0 else 0.0
+    ot_multiplier = (ot_yes_rate / ot_no_rate) if ot_no_rate > 0 else 0.0
+
+    early_cohort = df_filtered[df_filtered["YearsAtCompany"] <= 2]
+    early_turnover_pct = ((early_cohort["Attrition"] == "Yes").mean() * 100) if len(early_cohort) > 0 else 0.0
+
     # Operational Triggers Row
     oc1, oc2, oc3 = st.columns(3)
     with oc1:
         st.markdown(f"""
         <div class="kpi-tile danger">
             <div class="kpi-tile-label">Overtime Churn Multiplier</div>
-            <div class="kpi-tile-val" style="color: {COLOR_RISK_HIGH};">2.92x</div>
+            <div class="kpi-tile-val" style="color: {COLOR_RISK_HIGH};">{ot_multiplier:.2f}x</div>
             <div class="kpi-tile-foot">Overtime vs. standard hours departure rate</div>
         </div>
         """, unsafe_allow_html=True)
@@ -1169,7 +1273,7 @@ elif page == "Risk Analysis & Fairness":
         st.markdown(f"""
         <div class="kpi-tile warning">
             <div class="kpi-tile-label">First 24-Month Window</div>
-            <div class="kpi-tile-val" style="color: #b45309;">29.8%</div>
+            <div class="kpi-tile-val" style="color: #b45309;">{early_turnover_pct:.1f}%</div>
             <div class="kpi-tile-foot">Turnover during early onboarding window</div>
         </div>
         """, unsafe_allow_html=True)
@@ -1258,6 +1362,8 @@ elif page == "Risk Analysis & Fairness":
     </div>
     """, unsafe_allow_html=True)
     
+    fairness_bench = load_fairness_benchmark()
+
     col_g, col_a = st.columns(2)
     with col_g:
         st.markdown("**Gender Cohort Monitoring (Active Workforce & Test Benchmark)**")
@@ -1273,12 +1379,8 @@ elif page == "Risk Analysis & Fairness":
         gender_tbl["Avg_Flight_Risk"] = gender_tbl["Avg_Flight_Risk"].round(1).astype(str) + "%"
         gender_tbl["Historical_Rate_%"] = gender_tbl["Historical_Rate"].round(1).astype(str) + "%"
         
-        test_metrics_gender = {
-            "Female": {"FPR": "31.00%", "FNR": "31.25%"},
-            "Male": {"FPR": "19.73%", "FNR": "32.26%"}
-        }
-        gender_tbl["Test_FPR"] = gender_tbl["Gender"].map(lambda x: test_metrics_gender.get(x, {}).get("FPR", "N/A"))
-        gender_tbl["Test_FNR"] = gender_tbl["Gender"].map(lambda x: test_metrics_gender.get(x, {}).get("FNR", "N/A"))
+        gender_tbl["Test_FPR"] = gender_tbl["Gender"].map(lambda x: fairness_bench.get(x, {}).get("FPR", "N/A"))
+        gender_tbl["Test_FNR"] = gender_tbl["Gender"].map(lambda x: fairness_bench.get(x, {}).get("FNR", "N/A"))
         
         st.dataframe(gender_tbl.rename(columns={
             "Active_Headcount": "Headcount",
@@ -1307,12 +1409,8 @@ elif page == "Risk Analysis & Fairness":
         age_tbl["Avg_Flight_Risk"] = age_tbl["Avg_Flight_Risk"].round(1).astype(str) + "%"
         age_tbl["Historical_Rate_%"] = age_tbl["Historical_Rate"].round(1).astype(str) + "%"
         
-        test_metrics_age = {
-            "40 and Over": {"FPR": "14.12%", "FNR": "50.00%"},
-            "Under 40": {"FPR": "29.63%", "FNR": "22.58%"}
-        }
-        age_tbl["Test_FPR"] = age_tbl["ADEA_Cohort"].map(lambda x: test_metrics_age.get(x, {}).get("FPR", "N/A"))
-        age_tbl["Test_FNR"] = age_tbl["ADEA_Cohort"].map(lambda x: test_metrics_age.get(x, {}).get("FNR", "N/A"))
+        age_tbl["Test_FPR"] = age_tbl["ADEA_Cohort"].map(lambda x: fairness_bench.get(x, {}).get("FPR", "N/A"))
+        age_tbl["Test_FNR"] = age_tbl["ADEA_Cohort"].map(lambda x: fairness_bench.get(x, {}).get("FNR", "N/A"))
         
         st.dataframe(age_tbl.rename(columns={
             "ADEA_Cohort": "Age Cohort",
@@ -1378,18 +1476,7 @@ elif page == "Strategic Insights":
     st.markdown('<div class="card-header-title">Global Turnover Drivers (Calibrated Probability Space)</div>', unsafe_allow_html=True)
     st.markdown('<div class="card-header-sub">Mean absolute impact on calibrated turnover probability (percentage points)</div>', unsafe_allow_html=True)
     
-    drivers_data = pd.DataFrame([
-        {"Feature": "Overtime Workload", "Mean_Prob_Impact_%": 4.89, "Category": "Workload"},
-        {"Feature": "Total Career Experience", "Mean_Prob_Impact_%": 4.73, "Category": "Career Stage"},
-        {"Feature": "Job Role / Title", "Mean_Prob_Impact_%": 4.46, "Category": "Role & Compensation"},
-        {"Feature": "Years Since Last Promotion", "Mean_Prob_Impact_%": 3.34, "Category": "Career Progression"},
-        {"Feature": "Prior Companies Count", "Mean_Prob_Impact_%": 3.15, "Category": "Work History"},
-        {"Feature": "Stock Option Level", "Mean_Prob_Impact_%": 3.02, "Category": "Financial Retention"},
-        {"Feature": "Department", "Mean_Prob_Impact_%": 2.98, "Category": "Organizational"},
-        {"Feature": "Managerial Stability Ratio", "Mean_Prob_Impact_%": 2.82, "Category": "Management"},
-        {"Feature": "Workplace Sentiment Index", "Mean_Prob_Impact_%": 2.36, "Category": "Sentiment"},
-        {"Feature": "Commute Distance", "Mean_Prob_Impact_%": 2.19, "Category": "Workplace Flexibility"}
-    ])
+    drivers_data = get_cached_global_drivers(explainer, top_n=10)
     
     fig_glob = px.bar(
         drivers_data[::-1],
