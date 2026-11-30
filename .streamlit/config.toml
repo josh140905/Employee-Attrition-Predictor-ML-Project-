@@ -1,16 +1,28 @@
 [theme]
 base = "light"
-primaryColor = "#2563eb"
-backgroundColor = "#f8fafc"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#0f172a"
-font = "sans serif"
+primaryColor = "#E8590C"
+backgroundColor = "#F5F2ED"
+secondaryBackgroundColor = "#FBFAF8"
+textColor = "#1C1917"
+linkColor = "#C2410C"
+borderColor = "#ECE7E0"
+showWidgetBorder = true
+baseRadius = "0.85rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+
+[theme.sidebar]
+backgroundColor = "#FBFAF8"
+secondaryBackgroundColor = "#F5F2ED"
 
 [server]
 headless = true
-address = "127.0.0.1"
-port = 8501
-cookieSecret = "retainiq_secret_key_12345"
+# No fixed `address` or `cookieSecret` here: they break or weaken deployment.
+# Local runs listen on localhost:8501; hosts (Streamlit Cloud, Docker) set their own address.
+# Streamlit generates a random cookie secret when none is configured.
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# Hide the developer toolbar (Deploy button, rerun menu) from viewers.
+toolbarMode = "viewer"

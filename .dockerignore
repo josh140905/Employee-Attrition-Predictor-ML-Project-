@@ -1,0 +1,24 @@
+# Keep the image small and free of local/secret files
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.DS_Store
+.vscode
+.idea
+.streamlit/secrets.toml
+.env
+
+# Kaggle download for the offline second experiment (not needed by the dashboard)
+data/archive*/
+data/job_change/
+data/aug_*.csv
+data/sample_submission.csv
+
+# Not needed at runtime
+tests/
+docs/
+notebooks/
+scripts/

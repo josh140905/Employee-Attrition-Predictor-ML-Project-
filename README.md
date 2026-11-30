@@ -10,6 +10,7 @@ RetainIQ is an AI-powered workforce retention intelligence dashboard designed fo
 
 ## Table of Contents
 
+- [0. Project Brief Coverage (Project 104)](#0-project-brief-coverage-project-104)
 - [1. Project Overview & Problem Statement](#1-project-overview--problem-statement)
 - [2. Dashboard Features & Core Pages](#2-dashboard-features--core-pages)
 - [3. System Architecture & Prediction Workflow](#3-system-architecture--prediction-workflow)
@@ -20,6 +21,24 @@ RetainIQ is an AI-powered workforce retention intelligence dashboard designed fo
 - [8. Installation & Launch Instructions](#8-installation--launch-instructions)
 - [9. Automated Testing & Verification](#9-automated-testing--verification)
 - [10. Project Directory Structure](#10-project-directory-structure)
+
+---
+
+## 0. Project Brief Coverage (Project 104)
+
+Where each part of the Project 104 brief is implemented:
+
+| Brief item | Implementation |
+| :--- | :--- |
+| Data collection (IBM HR Analytics) | `data/WA_Fn-UseC_-HR-Employee-Attrition.csv`, loaded by `src/data.py` / `src/features.py` |
+| Second dataset (Job Change of Data Scientists) | `src/job_change_experiment.py`: LR vs RF + SHAP on Kaggle `aug_train.csv`. Kaggle download unzipped into `data/` (found automatically in any subfolder, e.g. `data/archive (1)/aug_train.csv`); run `python -m src.job_change_experiment` (results in `reports/job_change/`) |
+| Preprocessing, missing values, encoding, engineered features | `src/features.py` (career-trajectory and satisfaction features such as `TenureToPromoRatio`, `YearsWithManagerRatio`, `SatisfactionIndex`, `Overtime_LowWLB`); imputation + one-hot encoding in the model pipelines; heavy missing-value handling in the second experiment |
+| Baseline Logistic Regression + Random Forest | `src/experiments.py` (5-fold CV on the training split, tuned RF); calibrated LR = default dashboard engine, tuned RF = selectable engine |
+| Random Forest predictive engine explained with SHAP | Sidebar **Scoring Engine** → *Random Forest + TreeSHAP* (`src/rf_engine.py`, exact `shap.TreeExplainer`, probability points). LR stays the default because it scores better on the holdout (Section 5, Model Performance page) |
+| Evaluation focused on Recall and F1 | **Model Performance** page and `python -m src.performance` (`src/performance.py`): recall, precision, F1 with 95% CIs, ROC-AUC, PR-AUC, Brier, confusion matrices, ROC/PR curves, threshold explorer, subgroup error rates |
+| Per-employee SHAP explanations | Employee Directory dossier: top risk amplifiers / protective anchors in probability points (Kernel SHAP for LR, TreeSHAP for RF); global SHAP drivers on Strategic Playbooks |
+| Streamlit dashboard: employee list, probabilities, workforce health | `app/main.py` (`streamlit run app/main.py`), runs locally; Streamlit Community Cloud can point at `app/main.py` with `requirements.txt` |
+| pandas, numpy, scikit-learn, shap, matplotlib/seaborn | `requirements.txt`; matplotlib/seaborn figures in `notebooks/eda.py` → `reports/eda/` and the second experiment's SHAP chart |
 
 ---
 
@@ -36,7 +55,7 @@ RetainIQ provides a **proactive, human-centered early alert system**:
 
 ## 2. Dashboard Features & Core Pages
 
-The RetainIQ user interface is implemented in Streamlit with a clean, high-contrast Navy Light theme (`#1b365d` primary accent, `#ffffff` card surfaces, and `#f8fafc` canvas background).
+The RetainIQ user interface is implemented in Streamlit with a warm, soft-card design: paper canvas (`#F5F2ED`), rounded cards with peach gradients (`#FBFAF8`), Inter typography and a single burnt-orange accent (`#E8590C`). Risk tiers use one warm ramp everywhere (base `#D9D1C5` → peach `#F9A66C` → orange `#E8590C`); protective factors use muted sage (`#5B8A6B`). Theme: `.streamlit/config.toml`; styles: the design-system block at the top of `app/main.py`.
 
 ```
 +---------------------------------------------------------------------------------------+
@@ -62,7 +81,11 @@ The RetainIQ user interface is implemented in Streamlit with a clean, high-contr
   - **Tailored Voluntary Action Plan**: Positive, supportive retention suggestions (e.g., compensatory time off, compensation equity review, career development mentorship).
 - **Robust Empty States**: User-friendly reset prompt when filter combinations yield no matching records.
 
-### Page 3: Risk Analysis & Fairness
+### Page 3: What-If Simulator
+- **Simulate on an existing employee**: change overtime, salary, promotion, work-life balance, job satisfaction and commute distance, and see the risk before and after (the model's association-based estimate, not a causal guarantee).
+- **Custom personnel predictor**: score a hypothetical employee profile.
+
+### Page 4: Risk Analysis & Fairness
 - **Operational Turnover Multipliers**: Focuses HR attention on key operational levers:
   - Overtime Multiplier (2.92× baseline risk).
   - 24-Month Onboarding Window (29.8% turnover in first 2 years).
@@ -71,7 +94,14 @@ The RetainIQ user interface is implemented in Streamlit with a clean, high-contr
 - **Career Tenure & Sentiment Analysis**: Interactive turnover rates by tenure milestones and workplace satisfaction ratings.
 - **Transparent Subgroup Fairness Audit**: Discloses the exact subgroup error rates (FNR and FPR across Age and Gender) on the holdout test set, educating users on model limitations.
 
-### Page 4: Strategic Insights
+### Page 5: Model Performance
+- **LR vs Random Forest on the frozen holdout** (294 employees, 47 leavers), each at its own training-chosen alert threshold: recall, precision, F1 (with 95% bootstrap intervals), ROC-AUC, PR-AUC, Brier, caught / missed / false alarms.
+- **ROC and precision-recall curves**, **confusion matrices**, a **threshold explorer** (recall/precision trade-off for the selected engine), **subgroup error rates** by gender and age group for both engines, and the **5-fold training CV** results for every candidate model.
+
+### Scoring engine selector (sidebar)
+- **Calibrated Logistic Regression** (default) or **Random Forest + TreeSHAP**. Every page (scores, tiers, explanations, simulator, fairness disclosure) follows the selected engine. Both use the same 32 inputs (Age, Gender, MaritalStatus excluded) and were trained on the same training split; dashboard scores stay out-of-sample for both.
+
+### Page 6: Strategic Insights
 - **Executive Intelligence Findings**: Synthesizes the *Headcount vs. Rate Paradox*, *Overtime Burnout Threat*, *24-Month Onboarding Cliff*, and *Promotion Stagnation Horizon*.
 - **Interactive Retention ROI Calculator**: Allows HR leadership to simulate headcount retention scenarios.
   - *Disclaimer explicitly displayed*: Uses the illustrative replacement cost assumption of 1.5× annual salary.
@@ -152,6 +182,28 @@ Ensemble and production figures are from `reports/experiments/final_holdout_metr
 | **Interpretability** | Non-linear tree heuristics | Black-box weighted ensemble | **Exact linear coefficients ($\beta_i \cdot x_i$)** |
 | **Production Decision** | Deprecated / Excluded | Research-Only Benchmark | **Sole Primary Production Model** |
 
+### Logistic Regression vs the Random Forest engine (holdout, operating thresholds)
+
+The brief names a Random Forest as the engine; it is available in the dashboard, but the calibrated LR stays the default because it catches more leavers on the same holdout. Source: `python -m src.performance` → `reports/experiments/engine_comparison.json`.
+
+| Engine | Alert threshold | Recall | Precision | F1 | ROC-AUC | PR-AUC | Caught / missed / false alarms | Recall, age 40+ |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Calibrated Logistic Regression (default)** | 16% | **68.1%** | 34.8% | **0.460** | 0.786 | **0.556** | 32 / 15 / 60 | **50%** |
+| Random Forest + TreeSHAP | 26% | 46.8% | 38.6% | 0.423 | 0.798 | 0.425 | 22 / 25 / 35 | 25% |
+
+Both thresholds were chosen on training data only (LR: Day 2 CV; RF: F1-optimal on training out-of-fold predictions). With 47 leavers the intervals overlap (e.g. F1 95% CI: LR 0.36–0.56, RF 0.30–0.54), but the RF misses more leavers overall and 3 of 4 leavers aged 40+.
+
+### Second dataset: Job Change of Data Scientists (Kaggle)
+
+Same method on a larger, messier HR dataset (19,158 candidates, 24.9% looking for a job change; 3,832-row holdout used once; Gender, city and ID excluded). Source: `python -m src.job_change_experiment` → `reports/job_change/` (report, metrics, SHAP chart).
+
+| Model | Alert threshold | Recall | Precision | F1 | ROC-AUC | PR-AUC | Brier | Training CV PR-AUC |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Logistic Regression | 28% | 75.1% | 50.1% | 0.601 | 0.789 | 0.521 | 0.150 | 0.514 |
+| **Random Forest** | 34% | 75.1% | **56.5%** | **0.644** | **0.812** | **0.545** | **0.137** | **0.547** |
+
+Here the Random Forest wins: at the same recall (717 of 955 leavers caught) it raises 553 false alarms instead of 714. Training cross-validation pointed the same way before the holdout was opened. The contrast with IBM is the finding: on 1,470 rows with mostly linear signal, the simpler calibrated LR is as good or better; on 19,158 rows with interactions and heavy missing data (company type and size missing for about a third of rows), the forest's extra flexibility pays off. Top Random Forest SHAP drivers: city development index, company type, company size missing, major discipline, years of experience.
+
 ### Why Calibrated Age-Excluded Logistic Regression Was Chosen
 1. **Demographic Exclusion Compliance**: Removing `Age` (along with `Gender` and `MaritalStatus`) directly eliminates direct age-based scoring in compliance with Age Discrimination in Employment Act (ADEA) principles.
 2. **Probability Reliability**: Achieving an ECE of **0.0546** ensures that when RetainIQ outputs a 40% probability, approximately 4 out of 10 employees in that bucket historically resigned.
@@ -216,13 +268,13 @@ RetainIQ is governed by strict ethical and operational boundaries:
 ## 8. Installation & Launch Instructions
 
 ### Prerequisites
-- Python **3.10 to 3.14** (tested and verified on Python 3.14.6).
+- Python **3.12 to 3.14** (the pinned packages have prebuilt wheels for these; verified on 3.14).
 - Git.
 
 ### Step 1: Clone the Repository
 ```bash
-git clone https://github.com/aryan/RetainIQ.git
-cd RetainIQ
+git clone https://github.com/josh140905/Employee-Attrition-Predictor-ML-Project-.git
+cd Employee-Attrition-Predictor-ML-Project-
 ```
 
 ### Step 2: Set Up Virtual Environment
@@ -243,23 +295,44 @@ pip install -r requirements.txt
 `requirements.txt` lists only the direct dependencies (works on Windows, macOS and Linux). `scikit-learn` is pinned exactly because the saved models are pickles made with it.
 The full research benchmark in `src/evaluate.py` also needs LightGBM and XGBoost: `pip install -r requirements-research.txt` (on macOS run `brew install libomp` first).
 
-### Step 4: Launch the Dashboard
-Run the Streamlit application from the project root:
+### Step 4: Run Locally
 ```bash
-streamlit run app/main.py
+streamlit run app/main.py --server.address localhost
 ```
-Or via Python module execution:
-```bash
-python -m streamlit run app/main.py
-```
+Opens at `http://localhost:8501`. `--server.address localhost` keeps the app private to your machine (without it Streamlit also listens on your network).
 
-The application will launch locally at `http://localhost:8501`.
+> After pulling or editing files in `src/`, stop the server (Ctrl+C) and start it again. Streamlit only reloads `app/main.py` automatically; a server left running keeps the old `src/` code and can fail with an `ImportError` for anything added since it started.
+
+### Step 5: Deploy (pick one)
+
+Everything the dashboard needs is in the repository: `app/`, `src/`, `models/` (pickles, largest 23 MB, under GitHub's 100 MB limit), `data/WA_Fn-UseC_-HR-Employee-Attrition.csv`, `reports/experiments/` and `.streamlit/config.toml` (theme). No secrets or environment variables are required. The Kaggle download in `data/archive*/` is git-ignored and not needed at runtime.
+
+**Option A: Streamlit Community Cloud (free, recommended for the demo)**
+1. Commit and push to GitHub (`main` branch).
+2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub, click **Create app** → *Deploy a public app from GitHub*.
+3. Repository: `josh140905/Employee-Attrition-Predictor-ML-Project-`, branch `main`, **Main file path: `app/main.py`**.
+4. **Advanced settings → Python version: 3.14** (3.12 or 3.13 also work). Keep it fixed: the models are pickles made with scikit-learn 1.9.1, which `requirements.txt` pins.
+5. Deploy. The first build takes a few minutes; the first page load takes about 10 seconds while both engines score the roster, then it is cached.
+6. Apps are public by default. To limit access, open the app's **Settings → Sharing** and invite specific viewers.
+
+Every push to `main` redeploys automatically.
+
+**Option B: Docker (Render, Railway, Fly.io, Hugging Face Spaces, any VM)**
+```bash
+docker build -t retainiq .
+docker run --rm -p 8501:8501 retainiq      # http://localhost:8501
+```
+The image listens on `$PORT` when the host sets it (Render, Railway, Spaces) and on 8501 otherwise, runs as a non-root user and has a health check on `/_stcore/health`.
+- *Render*: New → Web Service → connect the repo → Runtime **Docker** → deploy.
+- *Hugging Face Spaces*: create a Space with SDK **Docker**, push this repo to it, and add `app_port: 8501` to the Space README header.
+
+**Before you deploy:** run `python -m pytest -q` (42 tests) and click through all six pages locally once.
 
 ---
 
 ## 9. Automated Testing & Verification
 
-RetainIQ includes a test suite of **32 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations, missing value handling, out-of-sample (honest) dashboard scoring, and dashboard page structures.
+RetainIQ includes a test suite of **42 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
 
 ### Execute All Tests
 Run from the repository root (`pytest` is in `requirements.txt`; it also runs the `unittest`-style test classes):
@@ -270,7 +343,13 @@ python -m pytest -q
 ### Expected Output
 ```text
 ................................                                         [100%]
-32 passed
+42 passed
+```
+
+### Other entry points
+```bash
+python -m src.performance             # LR vs RF holdout comparison -> reports/experiments/engine_comparison.json
+python -m src.job_change_experiment   # second dataset (needs data/aug_train.csv from Kaggle) -> reports/job_change/
 ```
 
 ### Automated Headless Inspection Check
@@ -290,7 +369,8 @@ RetainIQ/
 ├── app/
 │   └── main.py                                # Streamlit multi-page dashboard application
 ├── data/
-│   └── WA_Fn-UseC_-HR-Employee-Attrition.csv  # IBM HR Analytics benchmark dataset (1,470 records)
+│   ├── WA_Fn-UseC_-HR-Employee-Attrition.csv  # IBM HR Analytics benchmark dataset (1,470 records)
+│   └── archive (1)/                           # Kaggle Job Change of Data Scientists download (aug_train.csv = second experiment)
 ├── docs/
 │   ├── README.md                              # Comprehensive Documentation Index
 │   ├── day1_data_audit.md                     # Day 1: Exploratory data audit and hygiene report
@@ -310,14 +390,18 @@ RetainIQ/
 │   └── eda.py                                 # Exploratory analysis that writes reports/eda/ figures
 ├── reports/
 │   ├── eda/                                   # EDA and SHAP figures
-│   └── experiments/                           # CV, nested-CV, calibration and final holdout results
+│   ├── experiments/                           # CV, nested-CV, calibration, final holdout and LR-vs-RF engine results
+│   └── job_change/                            # Second-experiment results (created when you run it)
 ├── scripts/
 │   └── manual_inspection_qa.py                # Automated Streamlit AppTest and live port probe
 ├── src/
 │   ├── __init__.py
 │   ├── data.py                                # Data loader, KPI aggregations, and formatting
 │   ├── features.py                            # Feature engineering and transformation utilities
-│   ├── model.py                               # Risk scoring (honest out-of-sample), feature alignment, inference API
+│   ├── model.py                               # Risk scoring (honest out-of-sample), engine registry (LR / RF), inference API
+│   ├── rf_engine.py                           # Random Forest engine + exact TreeSHAP explainer
+│   ├── performance.py                         # Holdout evaluation of both engines (Model Performance page)
+│   ├── job_change_experiment.py               # Second dataset: Job Change of Data Scientists, LR vs RF + SHAP
 │   ├── explainability.py                      # SHAP attribution engine and plain-English translation
 │   ├── evaluate.py                            # Model benchmark incl. LightGBM / XGBoost (needs requirements-research.txt)
 │   ├── experiments.py                         # Cross-validated model experiments
@@ -328,7 +412,9 @@ RetainIQ/
 │   ├── test_model_experiments.py              # Experiment pipeline tests
 │   ├── test_day3_integration.py               # Dashboard integration tests
 │   ├── test_day4_e2e_validation.py            # End-to-end tests for primary model and fairness
-│   └── test_honest_scoring.py                 # Dashboard scores are out-of-sample for every employee
+│   ├── test_honest_scoring.py                 # Dashboard scores are out-of-sample for every employee
+│   ├── test_rf_engine.py                      # RF engine, TreeSHAP exactness, holdout evaluation
+│   └── test_job_change_experiment.py          # Second-dataset pipeline on a schema-identical stand-in
 ├── .gitignore                                 # Git ignore rules for venv, secrets, cache, and exports
 ├── requirements.txt                           # Direct dependencies (cross-platform)
 ├── requirements-research.txt                  # Extra LightGBM / XGBoost for src/evaluate.py

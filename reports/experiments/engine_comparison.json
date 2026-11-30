@@ -1,0 +1,176 @@
+{
+  "lr": {
+    "engine": "lr",
+    "label": "Calibrated Logistic Regression",
+    "n_holdout": 294,
+    "n_leavers": 47,
+    "roc_auc": 0.7865,
+    "pr_auc": 0.5558,
+    "brier": 0.1034,
+    "at_operating_threshold": {
+      "threshold": 0.16,
+      "recall": 0.6809,
+      "precision": 0.3478,
+      "f1": 0.4604,
+      "accuracy": 0.7449,
+      "specificity": 0.7571,
+      "tp": 32,
+      "fp": 60,
+      "fn": 15,
+      "tn": 187,
+      "flagged": 92
+    },
+    "at_0_50": {
+      "threshold": 0.5,
+      "recall": 0.2766,
+      "precision": 0.7647,
+      "f1": 0.4062,
+      "accuracy": 0.8707,
+      "specificity": 0.9838,
+      "tp": 13,
+      "fp": 4,
+      "fn": 34,
+      "tn": 243,
+      "flagged": 17
+    },
+    "ci_95": {
+      "recall": [
+        0.545,
+        0.812
+      ],
+      "f1": [
+        0.357,
+        0.554
+      ],
+      "roc_auc": [
+        0.707,
+        0.863
+      ],
+      "pr_auc": [
+        0.418,
+        0.68
+      ]
+    },
+    "subgroups": {
+      "Female": {
+        "n_total": 116,
+        "n_pos": 16,
+        "fpr": 0.31,
+        "fnr": 0.3125,
+        "recall": 0.6875,
+        "precision": 0.2619
+      },
+      "Male": {
+        "n_total": 178,
+        "n_pos": 31,
+        "fpr": 0.1973,
+        "fnr": 0.3226,
+        "recall": 0.6774,
+        "precision": 0.42
+      },
+      "Under 40": {
+        "n_total": 193,
+        "n_pos": 31,
+        "fpr": 0.2963,
+        "fnr": 0.2258,
+        "recall": 0.7742,
+        "precision": 0.3333
+      },
+      "40 and Over": {
+        "n_total": 101,
+        "n_pos": 16,
+        "fpr": 0.1412,
+        "fnr": 0.5,
+        "recall": 0.5,
+        "precision": 0.4
+      }
+    }
+  },
+  "rf": {
+    "engine": "rf",
+    "label": "Random Forest + TreeSHAP",
+    "n_holdout": 294,
+    "n_leavers": 47,
+    "roc_auc": 0.7985,
+    "pr_auc": 0.4246,
+    "brier": 0.1128,
+    "at_operating_threshold": {
+      "threshold": 0.26,
+      "recall": 0.4681,
+      "precision": 0.386,
+      "f1": 0.4231,
+      "accuracy": 0.7959,
+      "specificity": 0.8583,
+      "tp": 22,
+      "fp": 35,
+      "fn": 25,
+      "tn": 212,
+      "flagged": 57
+    },
+    "at_0_50": {
+      "threshold": 0.5,
+      "recall": 0.0851,
+      "precision": 0.5,
+      "f1": 0.1455,
+      "accuracy": 0.8401,
+      "specificity": 0.9838,
+      "tp": 4,
+      "fp": 4,
+      "fn": 43,
+      "tn": 243,
+      "flagged": 8
+    },
+    "ci_95": {
+      "recall": [
+        0.326,
+        0.614
+      ],
+      "f1": [
+        0.297,
+        0.54
+      ],
+      "roc_auc": [
+        0.728,
+        0.866
+      ],
+      "pr_auc": [
+        0.3,
+        0.562
+      ]
+    },
+    "subgroups": {
+      "Female": {
+        "n_total": 116,
+        "n_pos": 16,
+        "fpr": 0.18,
+        "fnr": 0.5,
+        "recall": 0.5,
+        "precision": 0.3077
+      },
+      "Male": {
+        "n_total": 178,
+        "n_pos": 31,
+        "fpr": 0.1156,
+        "fnr": 0.5484,
+        "recall": 0.4516,
+        "precision": 0.4516
+      },
+      "Under 40": {
+        "n_total": 193,
+        "n_pos": 31,
+        "fpr": 0.1605,
+        "fnr": 0.4194,
+        "recall": 0.5806,
+        "precision": 0.4091
+      },
+      "40 and Over": {
+        "n_total": 101,
+        "n_pos": 16,
+        "fpr": 0.1059,
+        "fnr": 0.75,
+        "recall": 0.25,
+        "precision": 0.3077
+      }
+    }
+  }
+}

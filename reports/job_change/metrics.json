@@ -1,0 +1,83 @@
+{
+  "dataset": "HR Analytics: Job Change of Data Scientists (Kaggle, arashnic)",
+  "source_file": "aug_train.csv",
+  "n_rows": 19158,
+  "positive_rate": 0.2493,
+  "n_train": 15326,
+  "n_holdout": 3832,
+  "quick_mode": false,
+  "excluded_inputs": [
+    "enrollee_id",
+    "gender",
+    "city"
+  ],
+  "missing_values_per_column": {
+    "gender": 4508,
+    "enrolled_university": 386,
+    "education_level": 460,
+    "major_discipline": 2813,
+    "experience": 65,
+    "company_size": 5938,
+    "company_type": 6140,
+    "last_new_job": 423
+  },
+  "models": {
+    "Logistic Regression": {
+      "best_params": {
+        "C": 0.1
+      },
+      "cv_pr_auc": 0.5142,
+      "oof_roc_auc": 0.7776,
+      "holdout": {
+        "threshold": 0.28,
+        "recall": 0.7508,
+        "precision": 0.501,
+        "f1": 0.601,
+        "roc_auc": 0.7888,
+        "pr_auc": 0.5208,
+        "brier": 0.1496,
+        "tp": 717,
+        "fp": 714,
+        "fn": 238,
+        "tn": 2163
+      }
+    },
+    "Random Forest": {
+      "best_params": {
+        "n_estimators": 300.0,
+        "min_samples_leaf": 5.0,
+        "max_features": "sqrt",
+        "max_depth": 14.0
+      },
+      "cv_pr_auc": 0.5473,
+      "oof_roc_auc": 0.7979,
+      "holdout": {
+        "threshold": 0.345,
+        "recall": 0.7508,
+        "precision": 0.5646,
+        "f1": 0.6445,
+        "roc_auc": 0.8121,
+        "pr_auc": 0.5446,
+        "brier": 0.1372,
+        "tp": 717,
+        "fp": 553,
+        "fn": 238,
+        "tn": 2324
+      }
+    }
+  },
+  "rf_shap_global_importance_pts": {
+    "city_development_index": 9.752,
+    "company_type": 5.401,
+    "company_size_missing": 4.353,
+    "major_discipline": 2.844,
+    "experience_years": 2.193,
+    "enrolled_university": 1.959,
+    "relevent_experience": 1.669,
+    "education_rank": 0.989,
+    "company_size_rank": 0.686,
+    "years_since_last_job_change": 0.651,
+    "training_hours": 0.492,
+    "last_new_job_missing": 0.091
+  }
+}

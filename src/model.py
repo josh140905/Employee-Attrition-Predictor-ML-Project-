@@ -113,6 +113,51 @@ def get_primary_calibrated_model(model_filename: Optional[str] = None) -> Any:
     return load_primary_calibrated_model(model_filename=model_filename)
 
 
+# -----------------------------------------------------------------------------
+# Selectable scoring engines. "lr" (calibrated Logistic Regression) is the primary
+# production default; "rf" (tuned Random Forest + exact TreeSHAP) is the alternative the
+# project specification names. Both use the same 32 inputs and were fitted on the same
+# frozen training split, so their scores and holdout metrics are directly comparable.
+# The governance guard above still applies: the RF is never loaded as the *primary* model.
+# -----------------------------------------------------------------------------
+DEFAULT_ENGINE = "lr"
+LR_OPERATING_THRESHOLD = 0.16   # Day 2: F1-optimal on training CV (see README section 6)
+
+ENGINES = {
+    "lr": {
+        "label": "Calibrated Logistic Regression",
+        "short": "Logistic Regression",
+        "artifact": PRIMARY_MODEL_FILENAME,
+        "explainer": "SHAP KernelExplainer (calibrated probability space)",
+    },
+    "rf": {
+        "label": "Random Forest + TreeSHAP",
+        "short": "Random Forest",
+        "artifact": "tuned_random_forest.pkl",
+        "explainer": "SHAP TreeExplainer (exact, probability space)",
+    },
+}
+
+
+@cache_resource
+def get_engine_model(engine: str = DEFAULT_ENGINE) -> Any:
+    """Fitted model pipeline for a scoring engine ('lr' or 'rf')."""
+    if engine == "lr":
+        return get_primary_calibrated_model()
+    if engine == "rf":
+        from src.rf_engine import load_rf_engine
+        return load_rf_engine(get_models_dir())
+    raise ValueError(f"Unknown engine '{engine}'. Choose from {sorted(ENGINES)}.")
+
+
+def engine_threshold(engine: str = DEFAULT_ENGINE) -> float:
+    """Operating (alert) threshold for an engine, chosen on training data only."""
+    if engine == "rf":
+        from src.rf_engine import rf_operating_threshold
+        return rf_operating_threshold()
+    return LR_OPERATING_THRESHOLD
+
+
 CALIBRATED_MODEL_FEATURES = [
     'BusinessTravel', 'DailyRate', 'Department', 'DistanceFromHome', 'Education',
     'EducationField', 'EnvironmentSatisfaction', 'HourlyRate', 'JobInvolvement',
@@ -242,10 +287,10 @@ def honest_probabilities(model: Any, X: pd.DataFrame, y: np.ndarray) -> Tuple[np
 
 
 @cache_data
-def generate_employee_risk_scores(df: pd.DataFrame) -> pd.DataFrame:
+def generate_employee_risk_scores(df: pd.DataFrame, engine: str = DEFAULT_ENGINE) -> pd.DataFrame:
     """
-    Apply the primary calibrated model (Age-Excluded Platt Sigmoid) to generate
-    calibrated flight risk probabilities and operational risk tiers.
+    Apply a scoring engine (default: the primary calibrated Logistic Regression; 'rf' for the
+    Random Forest) to generate flight risk probabilities and operational risk tiers.
 
     For the full benchmark roster, scores are out-of-sample for every employee (see
     `honest_probabilities`): scoring training rows with a model fitted on them would make
@@ -253,7 +298,7 @@ def generate_employee_risk_scores(df: pd.DataFrame) -> pd.DataFrame:
     0.87 vs 0.79 on the holdout). Any other input (new employees, a subset) is scored
     directly by the production model.
     """
-    model = get_primary_calibrated_model()
+    model = get_engine_model(engine)
     X, _ = prepare_calibrated_features(df)
 
     if _is_full_benchmark_roster(df):

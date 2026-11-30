@@ -72,6 +72,14 @@ data/exports/
 data/*_private.*
 data/*.xlsx
 
+# Kaggle "Job Change of Data Scientists" download (second experiment). Not redistributed:
+# download it from Kaggle into data/ (any subfolder works). Results in reports/job_change/ are kept.
+data/archive*/
+data/job_change/
+data/aug_train.csv
+data/aug_test.csv
+data/sample_submission.csv
+
 # IDE & Editor files
 .vscode/
 .idea/
