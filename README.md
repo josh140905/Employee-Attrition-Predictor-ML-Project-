@@ -290,13 +290,13 @@ The image listens on `$PORT` when the host sets it (Render, Railway, Spaces) and
 - *Render*: New → Web Service → connect the repo → Runtime **Docker** → deploy.
 - *Hugging Face Spaces*: create a Space with SDK **Docker**, push this repo to it, and add `app_port: 8501` to the Space README header.
 
-**Before you deploy:** run `python -m pytest -q` (85 tests) and click through all four pages locally once.
+**Before you deploy:** run `python -m pytest -q` (86 tests) and click through all four pages locally once.
 
 ---
 
 ## 9. Automated Testing & Verification
 
-RetainIQ includes a test suite of **85 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
+RetainIQ includes a test suite of **86 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
 
 ### Execute All Tests
 Run from the repository root (`pytest` is in `requirements.txt`; it also runs the `unittest`-style test classes):
@@ -307,7 +307,7 @@ python -m pytest -q
 ### Expected Output
 ```text
 ................................                                         [100%]
-85 passed
+86 passed
 ```
 
 ### Other entry points

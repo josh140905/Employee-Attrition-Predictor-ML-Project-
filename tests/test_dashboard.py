@@ -94,6 +94,20 @@ def test_assistant_numbers_match_the_data(staff):
     assert answer("which department has the highest attrition").startswith("Sales is highest")
 
 
+def test_assistant_counts_and_averages_respect_lowest_and_highest(staff):
+    from app.assistant import answer, respond
+    low, high = staff[staff["Risk_Level"] == "Low"], staff[staff["Risk_Level"] == "High"]
+    assert f": {len(low):,}." in answer("how many employees with the lowest risk ?")
+    assert f": {len(high):,}." in answer("how many employees have the highest risk")
+    assert f": {(high['Department'] == 'Sales').sum()}." in answer("number of people most likely to leave in sales")
+    assert f"${high['MonthlyIncome'].mean():,.0f}" in answer("average salary of the highest risk employees")
+    assert f"{len(low):,} of {len(staff):,}" in answer("what percentage of employees have the lowest risk")
+    assert f": {(staff['JobSatisfaction'] == 1).sum()}." in answer("how many employees have the lowest job satisfaction")
+    _, ctx = respond("how many employees with the lowest risk ?")
+    assert f"{len(low):,} in all" in respond("who are they?", ctx)[0]
+    assert "can't combine" in answer("average salary of the top 10 riskiest employees")
+
+
 @pytest.mark.parametrize("question, expected", [
     ("Tell me about EMP-2021", "EMP-2021"), ("EMP-9999?", "can't find"), ("what if EMP-2021 stops overtime", "no overtime"),
     ("how is research & development doing", "Research & Development"), ("sales representatives", "Sales Representative"),

@@ -231,6 +231,31 @@ def parse(q: str) -> Dict[str, Any]:
         spec["op"] = "share"
     elif person or has(q, rf"(?:{PEOPLE})|list|show"):
         spec["op"] = "list"
+    return summarise_extremes(spec, [f[2] for f in free])
+
+
+def summarise_extremes(spec: Dict[str, Any], named: List[Tuple[str, str, str]]) -> Dict[str, Any]:
+    """ "How many have the lowest risk?", "average salary of the highest-risk people": a count or average needs a group,
+    not a ranking, so "lowest risk" becomes the low-risk level and "least satisfied" becomes the lowest rating."""
+    op, order, m = spec.get("op"), spec.get("order"), spec.get("measure")
+    if op not in ("count", "average", "median", "share", "total") or not order or not m or m[0] == "Attrition":
+        return spec
+    if spec.get("group") and op != "count":
+        return spec      # "which role has the lowest average salary" really is a ranking
+    others = [x for x in named if x[0] != m[0]]
+    if spec.get("n") or (op in ("average", "median", "total") and not others):
+        spec["cannot"] = True
+        return spec
+    if m[0] == RISK:
+        if not spec.get("Risk_Level"):
+            spec["Risk_Level"] = ["Low" if order == "low" else "High"]
+            spec["note"] = "I counted low risk as a score under 16%." if order == "low" else "I counted high risk as a score of 25% or more."
+    else:
+        spec["extreme"] = (m, order)
+    for k in ("order", "measure"):
+        spec.pop(k)
+    if others:
+        spec["measure"] = others[0]
     return spec
 
 
@@ -269,6 +294,14 @@ def run(spec: Dict[str, Any], df: pd.DataFrame) -> str:
     rows, said = narrow(df, spec)
     gone = spec.get("status") == "left"
     pool = rows[rows["Attrition"] == ("Yes" if gone else "No")]
+    if spec.get("cannot"):
+        return ("I can't combine that ranking with a count or average. Try “average salary of high risk employees”, "
+                "“which role has the lowest average salary” or “top 10 highest risk employees”.")
+    if spec.get("extreme") and not pool.empty:
+        (c, label, unit), way = spec["extreme"]
+        edge = pool[c].min() if way == "low" else pool[c].max()
+        pool, rows = pool[pool[c] == edge], rows[rows[c] == edge]
+        said.append(f"{'lowest' if way == 'low' else 'highest'} {label}, {show(float(edge), unit)}")
     subject = ("Past leavers" if gone else "Current employees") + (f" ({'; '.join(said)})" if said else "")
     if spec.get("unclear") and not spec.get("conditions"):
         return "I can see a number but not what it refers to. Try “tenure under 2 years”, “commute over 20 miles” or “salary above 5000”."
@@ -327,7 +360,7 @@ def run(spec: Dict[str, Any], df: pd.DataFrame) -> str:
         return f"Past attrition{f' ({chr(59).join(said)})' if said else ''}: {left:,} of {len(rows):,} employees on record left ({left / len(rows):.1%})."
     if op == "share":
         base_spec = {k: v for k, v in spec.items() if k in ("Department", "JobRole")}
-        traits = [k for k in ("OverTime", "Risk_Level", "BusinessTravel", "conditions", "EducationField") if spec.get(k)]
+        traits = [k for k in ("OverTime", "Risk_Level", "BusinessTravel", "conditions", "EducationField", "extreme") if spec.get(k)]
         base = narrow(df, base_spec)[0] if traits else df
         base = base[base["Attrition"] == ("Yes" if gone else "No")]
         if not said:
@@ -527,6 +560,11 @@ def respond(question: str, context: Optional[Dict[str, Any]] = None) -> Tuple[st
 
     ids = [f"EMP-{int(n):04d}" for n in re.findall(r"\b(?:emp(?:loyee)?|id)[-\s#:]*(?:id |number |no\.? )?(\d{1,4})\b", q)]
     words = len(q.split())
+    if context.get("spec") and re.fullmatch(r"\W*(?:and |so |ok )?(?:who are (?:they|those|these)(?: people| employees)?|(?:list|show|name)(?: me)? (?:them|those|these)(?: all)?|which ones?|who)\W*", q):
+        spec = {**{k: v for k, v in context["spec"].items() if k not in ("note", "group", "each_person")}, "op": "list"}
+        text = run(spec, df)
+        first = re.search(r"EMP-\d{4}", text)
+        return text, {"spec": spec, **({"id": first[0]} if first else {})}
     if not ids and context.get("id") and (has(q, r"he|she|him|her|his|hers|this (?:person|employee|one)|that (?:person|employee|one)|same (?:person|employee)")
                                           or (has(q, r"they|them|their|why|what if") and words <= 9 and not has(q, r"people|employees|model|department"))):
         ids = [context["id"]]
@@ -557,7 +595,7 @@ def respond(question: str, context: Optional[Dict[str, Any]] = None) -> Tuple[st
     follow = re.match(r"\W*(?:and|what about|how about|no|but|i (?:ask(?:ed)?|mean|meant|said|want(?:ed)?)|only|just|same)\b", q) \
         or (words <= 5 and re.match(r"\W*(?:in|for|with|from|by)\b|.*\b(?:only|instead)\W*$", q))
     if follow and spec and context.get("spec"):
-        old = {k: v for k, v in context["spec"].items() if k != "condition_text"}
+        old = {k: v for k, v in context["spec"].items() if k not in ("condition_text", "note", "cannot", "extreme")}
         if has(q, r"top \d+") and old.get("order") and not has(re.sub(r"\btop\b", "", q), f"{HIGH}|{LOW}"):
             spec["order"] = old["order"]   # "and top 2" changes how many, not the direction
         if "Risk_Level" in spec and "order" not in spec:
@@ -596,6 +634,8 @@ def respond(question: str, context: Optional[Dict[str, Any]] = None) -> Tuple[st
     text = run(spec, df)
     if text == HELP:
         return HELP, context
+    if spec.get("note"):
+        text += "\n" + spec["note"]
     if has(q, r"should") and has(q, r"promot\w+"):
         text = "I can't decide who to promote; that needs people who know the work. These are the longest waits since a promotion.\n" + text
     if has(q, r"because|due to"):
