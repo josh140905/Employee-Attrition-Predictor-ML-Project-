@@ -88,3 +88,6 @@ data/sample_submission.csv
 .DS_Store
 Thumbs.db
 *.log
+
+# Node packages for app/frontend (compiled bundles in app/components/bundles ARE committed)
+node_modules/

@@ -1,24 +1,22 @@
 [theme]
 base = "light"
-primaryColor = "#E8590C"
-backgroundColor = "#F5F2ED"
-secondaryBackgroundColor = "#FBFAF8"
-textColor = "#1C1917"
-linkColor = "#C2410C"
-borderColor = "#ECE7E0"
+primaryColor = "#4A63E7"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5FE"
+textColor = "#111827"
+linkColor = "#4A63E7"
+borderColor = "#E1E8F7"
 showWidgetBorder = true
-baseRadius = "0.85rem"
-font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+baseRadius = "0.7rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
 
 [theme.sidebar]
-backgroundColor = "#FBFAF8"
-secondaryBackgroundColor = "#F5F2ED"
+backgroundColor = "#F4F8FF"
 
 [server]
 headless = true
 # No fixed `address` or `cookieSecret` here: they break or weaken deployment.
-# Local runs listen on localhost:8501; hosts (Streamlit Cloud, Docker) set their own address.
-# Streamlit generates a random cookie secret when none is configured.
+# For a private local run use:  streamlit run app/main.py --server.address localhost
 
 [browser]
 gatherUsageStats = false

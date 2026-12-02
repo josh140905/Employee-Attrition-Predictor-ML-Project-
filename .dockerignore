@@ -22,3 +22,6 @@ tests/
 docs/
 notebooks/
 scripts/
+
+# TypeScript source and Node packages (the compiled bundles are enough at runtime)
+app/frontend/

@@ -1,0 +1,15 @@
+{
+  "name": "retainiq-components",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TypeScript components mounted inside the Streamlit dashboard",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && esbuild src/people_list.ts src/profile.ts src/bars.ts src/topbar.ts src/home.ts src/assistant.ts --bundle --format=esm --target=es2022 --minify-syntax --outdir=../components/bundles"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "typescript": "5.9.3"
+  }
+}

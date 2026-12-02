@@ -34,9 +34,9 @@ Where each part of the Project 104 brief is implemented:
 | Second dataset (Job Change of Data Scientists) | `src/job_change_experiment.py`: LR vs RF + SHAP on Kaggle `aug_train.csv`. Kaggle download unzipped into `data/` (found automatically in any subfolder, e.g. `data/archive (1)/aug_train.csv`); run `python -m src.job_change_experiment` (results in `reports/job_change/`) |
 | Preprocessing, missing values, encoding, engineered features | `src/features.py` (career-trajectory and satisfaction features such as `TenureToPromoRatio`, `YearsWithManagerRatio`, `SatisfactionIndex`, `Overtime_LowWLB`); imputation + one-hot encoding in the model pipelines; heavy missing-value handling in the second experiment |
 | Baseline Logistic Regression + Random Forest | `src/experiments.py` (5-fold CV on the training split, tuned RF); calibrated LR = default dashboard engine, tuned RF = selectable engine |
-| Random Forest predictive engine explained with SHAP | Sidebar **Scoring Engine** → *Random Forest + TreeSHAP* (`src/rf_engine.py`, exact `shap.TreeExplainer`, probability points). LR stays the default because it scores better on the holdout (Section 5, Model Performance page) |
-| Evaluation focused on Recall and F1 | **Model Performance** page and `python -m src.performance` (`src/performance.py`): recall, precision, F1 with 95% CIs, ROC-AUC, PR-AUC, Brier, confusion matrices, ROC/PR curves, threshold explorer, subgroup error rates |
-| Per-employee SHAP explanations | Employee Directory dossier: top risk amplifiers / protective anchors in probability points (Kernel SHAP for LR, TreeSHAP for RF); global SHAP drivers on Strategic Playbooks |
+| Random Forest predictive engine explained with SHAP | **Model** page → *Random Forest* (`src/rf_engine.py`, exact `shap.TreeExplainer`, probability points). LR stays the default because it scores better on the holdout (Section 5, Model page) |
+| Evaluation focused on Recall and F1 | **Model** page and `python -m src.performance` (`src/performance.py`): recall, precision, F1 with 95% CIs, ROC-AUC, PR-AUC, Brier, confusion matrices, ROC/PR curves, threshold explorer, subgroup error rates |
+| Per-employee SHAP explanations | Employees page profile: factors that raise and lower risk, in probability points (Kernel SHAP for LR, TreeSHAP for RF); global SHAP drivers on Insights |
 | Streamlit dashboard: employee list, probabilities, workforce health | `app/main.py` (`streamlit run app/main.py`), runs locally; Streamlit Community Cloud can point at `app/main.py` with `requirements.txt` |
 | pandas, numpy, scikit-learn, shap, matplotlib/seaborn | `requirements.txt`; matplotlib/seaborn figures in `notebooks/eda.py` → `reports/eda/` and the second experiment's SHAP chart |
 
@@ -55,57 +55,21 @@ RetainIQ provides a **proactive, human-centered early alert system**:
 
 ## 2. Dashboard Features & Core Pages
 
-The RetainIQ user interface is implemented in Streamlit with a warm, soft-card design: paper canvas (`#F5F2ED`), rounded cards with peach gradients (`#FBFAF8`), Inter typography and a single burnt-orange accent (`#E8590C`). Risk tiers use one warm ramp everywhere (base `#D9D1C5` → peach `#F9A66C` → orange `#E8590C`); protective factors use muted sage (`#5B8A6B`). Theme: `.streamlit/config.toml`; styles: the design-system block at the top of `app/main.py`.
+A Streamlit app with frosted white panels on a soft blue gradient and one blue accent. The sidebar can be hidden and reopened with the arrow button at the top left. A top bar on every page has search (⌘K / Ctrl K), **New Estimate** (scores a hypothetical profile for planning, not for hiring), the highest current scores, and the model switch.
 
+| Page | What it shows |
+| :--- | :--- |
+| **Overview** | Four key numbers with their pattern by tenure, recorded attrition against the average score (by tenure, salary, commute or satisfaction), high-risk staff by role, the five people to start with, and a retention assistant that gives keyword answers computed from the dataset (no language model, nothing leaves the machine) |
+| **Employees** | Searchable list with risk levels and CSV download; each profile shows the score, SHAP reasons that add up to the model's estimate, and supportive next steps; **What if** tests overtime, pay, promotion, commute, satisfaction and balance |
+| **Insights** | Company-wide SHAP drivers, high-risk share by role, recorded attrition by overtime, tenure and satisfaction, manager actions, replacement cost planner |
+| **Model** | Switch between Logistic Regression (default) and Random Forest for the whole dashboard; recall, precision, F1 with intervals, ROC and precision-recall curves, threshold explorer, fairness by age and gender, cross-validation, and the second dataset |
+
+Risk levels: **High** 25% or more, **Medium** 16–25%, **Low** under 16% (`src/model.py`). Risk figures cover current employees only; past attrition uses all 1,470 records.
+
+**How the interface is built.** Streamlit runs the pages (`app/views/`) and the models. The top bar, Overview, assistant, employee list, profile with SHAP chart, and bar charts are custom components written in TypeScript (`app/frontend/src/`) and CSS, mounted with `st.components.v2`. The compiled files in `app/components/bundles/` are committed, so running or deploying needs no Node. After editing the TypeScript:
+```bash
+cd app/frontend && npm ci && npm run build
 ```
-+---------------------------------------------------------------------------------------+
-|  RetainIQ Navigation: [ Overview ]  [ Employee Directory ]  [ Risk Analysis ]  [ Insights ]  |
-+---------------------------------------------------------------------------------------+
-```
-
-### Page 1: Overview
-- **Executive KPI Cards** (default view, current employees only): Evaluated Workforce (1,233 current employees), Historical Turnover Rate (16.1%, computed over all 1,470 records), High Flight Risk Headcount (173), and Total Illustrative Cost Exposure ($16.1M based on the 1.5× replacement assumption). Switching off **Current employees only** in the sidebar adds back the 237 past leavers (1,470 records, 323 high risk, $26.8M).
-- **Departmental Risk Distribution**: Visual comparison of low, medium, and high-risk proportions across R&D, Sales, and Human Resources.
-- **Overtime Exposure Contrast**: Highlights the severe divergence between overtime staff (30.5% attrition) versus standard-hours staff (10.4% attrition).
-- **Department Health Matrix**: Interactive tabular overview summarizing headcount, mean tenure, average salary, and high-risk employee counts.
-
-### Page 2: Employee Directory
-- **Multi-Factor Search & Filtering**: Filter real-time employee records by Employee ID (e.g., `EMP-0001`), Job Role, Department, and Flight Risk Tier.
-- **Structured Risk Tiers** (as implemented in `src/model.py::generate_employee_risk_scores`):
-  - 🔴 **High Risk** (Flight probability $\ge 25\%$)
-  - 🟡 **Medium Risk** (Flight probability $16\% - 25\%$; 16% is the historical base rate)
-  - 🟢 **Low Risk** (Flight probability $< 16\%$)
-- **Individual Retention Profile Cards**: Select any employee to inspect:
-  - Calibrated flight risk probability, always out-of-sample (see *Honest scoring* in Section 3), with its source shown.
-  - **Top 3 Risk Drivers**: Translated from mathematical SHAP values into business English (e.g., *"Frequent Overtime (+14.2% flight risk)"*, *"Zero Stock Options (+8.5% flight risk)"*).
-  - **Tailored Voluntary Action Plan**: Positive, supportive retention suggestions (e.g., compensatory time off, compensation equity review, career development mentorship).
-- **Robust Empty States**: User-friendly reset prompt when filter combinations yield no matching records.
-
-### Page 3: What-If Simulator
-- **Simulate on an existing employee**: change overtime, salary, promotion, work-life balance, job satisfaction and commute distance, and see the risk before and after (the model's association-based estimate, not a causal guarantee).
-- **Custom personnel predictor**: score a hypothetical employee profile.
-
-### Page 4: Risk Analysis & Fairness
-- **Operational Turnover Multipliers**: Focuses HR attention on key operational levers:
-  - Overtime Multiplier (2.92× baseline risk).
-  - 24-Month Onboarding Window (29.8% turnover in first 2 years).
-  - Bottom-Quartile Wage Sensitivity (29.3% turnover for entry-level compensation bands).
-- **Role Vulnerability Rankings**: Visual ranking across all 9 enterprise roles (highlighting Sales Representatives at 39.8% and Laboratory Technicians at 23.9%).
-- **Career Tenure & Sentiment Analysis**: Interactive turnover rates by tenure milestones and workplace satisfaction ratings.
-- **Transparent Subgroup Fairness Audit**: Discloses the exact subgroup error rates (FNR and FPR across Age and Gender) on the holdout test set, educating users on model limitations.
-
-### Page 5: Model Performance
-- **LR vs Random Forest on the frozen holdout** (294 employees, 47 leavers), each at its own training-chosen alert threshold: recall, precision, F1 (with 95% bootstrap intervals), ROC-AUC, PR-AUC, Brier, caught / missed / false alarms.
-- **ROC and precision-recall curves**, **confusion matrices**, a **threshold explorer** (recall/precision trade-off for the selected engine), **subgroup error rates** by gender and age group for both engines, and the **5-fold training CV** results for every candidate model.
-
-### Scoring engine selector (sidebar)
-- **Calibrated Logistic Regression** (default) or **Random Forest + TreeSHAP**. Every page (scores, tiers, explanations, simulator, fairness disclosure) follows the selected engine. Both use the same 32 inputs (Age, Gender, MaritalStatus excluded) and were trained on the same training split; dashboard scores stay out-of-sample for both.
-
-### Page 6: Strategic Insights
-- **Executive Intelligence Findings**: Synthesizes the *Headcount vs. Rate Paradox*, *Overtime Burnout Threat*, *24-Month Onboarding Cliff*, and *Promotion Stagnation Horizon*.
-- **Interactive Retention ROI Calculator**: Allows HR leadership to simulate headcount retention scenarios.
-  - *Disclaimer explicitly displayed*: Uses the illustrative replacement cost assumption of 1.5× annual salary.
-- **Prescriptive Retention Playbook**: Concrete operational guidance across Workload Management, Career Architecture, Compensation, and Manager Enablement.
 
 ---
 
@@ -132,7 +96,7 @@ flowchart TD
     I -->|P >= 0.16| M["Alert Flag (High + Medium)"]
     
     F & G --> N["SHAP Explainability Engine<br/>(src/explainability.py)"]
-    N --> O["Top 3 Risk Drivers<br/>(Plain English Translation)"]
+    N --> O["SHAP Risk Drivers<br/>(plain names, sum to the estimate)"]
     
     J & K & L & O --> P["Streamlit Dashboard UI<br/>(app/main.py)"]
     P --> Q["Voluntary Supportive Action Plans"]
@@ -143,7 +107,7 @@ flowchart TD
 2. **Probability Generation**: `models/calibrated_model_day2_age_excluded.pkl` utilizes a scikit-learn `CalibratedClassifierCV` wrapper (5-fold cross-validation with Platt sigmoid scaling) around a balanced `LogisticRegression` core.
 3. **Local Explanations**: `src/explainability.py::CalibratedAgeExcludedExplainer` computes exact linear attribution ($\beta_i \cdot x_i$), ranking individual drivers without heuristic approximations.
 4. **Honest scoring**: no employee is scored by a model that trained on them. The 294 holdout employees get the production model's prediction; the 1,176 training-split employees get 5-fold out-of-fold predictions from clones of the same pipeline (`src/model.py::honest_probabilities`). Scoring training rows in-sample would overstate certainty (ROC-AUC 0.87 in-sample vs 0.83 out-of-fold on those rows). Each employee's profile shows its score source; driver attributions explain the final production model.
-5. **Current employees only**: risk counts, rosters and cost exposure exclude the 237 employees who already left (sidebar toggle, on by default); historical turnover rates always use all 1,470 records.
+5. **Current employees only**: risk counts, rosters and cost exposure exclude the 237 employees who already left (always); historical turnover rates always use all 1,470 records.
 6. **Caching Layer**: Employee predictions and explanations are cached in memory via `st.cache_data` for sub-second UI responsiveness.
 
 ---
@@ -326,13 +290,13 @@ The image listens on `$PORT` when the host sets it (Render, Railway, Spaces) and
 - *Render*: New → Web Service → connect the repo → Runtime **Docker** → deploy.
 - *Hugging Face Spaces*: create a Space with SDK **Docker**, push this repo to it, and add `app_port: 8501` to the Space README header.
 
-**Before you deploy:** run `python -m pytest -q` (42 tests) and click through all six pages locally once.
+**Before you deploy:** run `python -m pytest -q` (69 tests) and click through all four pages locally once.
 
 ---
 
 ## 9. Automated Testing & Verification
 
-RetainIQ includes a test suite of **42 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
+RetainIQ includes a test suite of **69 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
 
 ### Execute All Tests
 Run from the repository root (`pytest` is in `requirements.txt`; it also runs the `unittest`-style test classes):
@@ -343,7 +307,7 @@ python -m pytest -q
 ### Expected Output
 ```text
 ................................                                         [100%]
-42 passed
+69 passed
 ```
 
 ### Other entry points
@@ -367,7 +331,14 @@ RetainIQ/
 ├── .streamlit/
 │   └── config.toml                            # Dashboard theme and headless server configuration
 ├── app/
-│   └── main.py                                # Streamlit multi-page dashboard application
+│   ├── main.py                                # Entry point: navigation, sidebar, theme
+│   ├── common.py                              # Shared state, cached model access, UI helpers
+│   ├── actions.py                             # Carries out component requests; New Estimate form
+│   ├── assistant.py                           # Keyword answers for the assistant panel
+│   ├── views/                                 # Overview, Employees, Insights, Model
+│   ├── frontend/                              # TypeScript source of the custom components
+│   ├── components/                            # Component CSS and compiled bundles
+│   └── theme.css, logo.svg                    # Page styling and brand mark
 ├── data/
 │   ├── WA_Fn-UseC_-HR-Employee-Attrition.csv  # IBM HR Analytics benchmark dataset (1,470 records)
 │   └── archive (1)/                           # Kaggle Job Change of Data Scientists download (aug_train.csv = second experiment)
@@ -400,7 +371,7 @@ RetainIQ/
 │   ├── features.py                            # Feature engineering and transformation utilities
 │   ├── model.py                               # Risk scoring (honest out-of-sample), engine registry (LR / RF), inference API
 │   ├── rf_engine.py                           # Random Forest engine + exact TreeSHAP explainer
-│   ├── performance.py                         # Holdout evaluation of both engines (Model Performance page)
+│   ├── performance.py                         # Holdout evaluation of both engines (Model page)
 │   ├── job_change_experiment.py               # Second dataset: Job Change of Data Scientists, LR vs RF + SHAP
 │   ├── explainability.py                      # SHAP attribution engine and plain-English translation
 │   ├── evaluate.py                            # Model benchmark incl. LightGBM / XGBoost (needs requirements-research.txt)
@@ -412,6 +383,7 @@ RetainIQ/
 │   ├── test_model_experiments.py              # Experiment pipeline tests
 │   ├── test_day3_integration.py               # Dashboard integration tests
 │   ├── test_day4_e2e_validation.py            # End-to-end tests for primary model and fairness
+│   ├── test_dashboard.py                      # Every page under both models, what-if, SHAP sums
 │   ├── test_honest_scoring.py                 # Dashboard scores are out-of-sample for every employee
 │   ├── test_rf_engine.py                      # RF engine, TreeSHAP exactness, holdout evaluation
 │   └── test_job_change_experiment.py          # Second-dataset pipeline on a schema-identical stand-in
