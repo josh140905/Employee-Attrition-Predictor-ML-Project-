@@ -4,6 +4,7 @@ import { button, el, rootOf, type Action, type RenderArgs } from "./shared";
 interface AssistantData { chat: { q: string; a: string }[]; insight: string; }
 const collapsed = new WeakMap<HTMLElement, boolean>();
 
+const EXAMPLES = ["Who has the lowest risk?", "Which department has the highest attrition?", "How many people work overtime?"];
 const LINKS: { icon: IconName; title: string; text: string; action: Action }[] = [
   { icon: "chart", title: "Performance Insights", text: "How well the scores work", action: { type: "page", value: "Model" } },
   { icon: "people", title: "Explore Employees", text: "See why each person scored", action: { type: "page", value: "Employees" } },
@@ -29,8 +30,12 @@ export default function assistant(args: RenderArgs<AssistantData>): void {
   const log = el("div", "log");
   log.setAttribute("aria-live", "polite");
   log.append(el("div", "bubble", undefined, el("p", "", "👋 Hi! I’m your retention assistant."),
-    el("p", "", "Ask about an employee ID, a department, overtime or the model.")));
+    el("p", "", "Ask about people, departments, pay, overtime or the model.")));
   for (const m of data.chat) log.append(el("div", "bubble mine", m.q), el("div", "bubble", m.a));
+
+  if (!data.chat.length) {
+    log.append(el("div", "examples", undefined, ...EXAMPLES.map((q) => button("example", () => act({ type: "ask", value: q }), "", el("span", "", q)))));
+  }
 
   const input = el("input", "");
   input.placeholder = "Ask about your data…";
@@ -46,8 +51,12 @@ export default function assistant(args: RenderArgs<AssistantData>): void {
     el("span", "who", undefined, el("strong", "", l.title), el("span", "sub", l.text)))),
     el("div", "insight", undefined, el("div", "insight-head", undefined, icon("spark", 18), el("span", "", "Smart Insight")),
       el("p", "", data.insight), button("ghost", () => act({ type: "page", value: "Insights" }), "", el("span", "", "View Details"))),
-    form, el("p", "sub fine", "Keyword answers from this dataset. Not a generative AI."));
+    form, el("p", "sub fine", "Answers are calculated from this dataset. Not a generative AI."));
   root.replaceChildren(el("header", "assist-head", undefined, el("span", "spark-icon", undefined, icon("spark", 24)), el("h2", "", "Retention Assistant"), toggle), body);
   sync();
-  log.scrollTop = log.scrollHeight;
+  // Show the newest question at the top of the box, so a long answer is read from its start.
+  const newest = [...log.querySelectorAll<HTMLElement>(".mine")].pop();
+  const show = (): void => { if (newest) log.scrollTop += newest.getBoundingClientRect().top - log.getBoundingClientRect().top; };
+  show();
+  requestAnimationFrame(show);
 }

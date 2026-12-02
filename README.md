@@ -59,7 +59,7 @@ A Streamlit app with frosted white panels on a soft blue gradient and one blue a
 
 | Page | What it shows |
 | :--- | :--- |
-| **Overview** | Four key numbers with their pattern by tenure, recorded attrition against the average score (by tenure, salary, commute or satisfaction), high-risk staff by role, the five people to start with, and a retention assistant that gives keyword answers computed from the dataset (no language model, nothing leaves the machine) |
+| **Overview** | Four key numbers with their pattern by tenure, recorded attrition against the average score (by tenure, salary, commute or satisfaction), high-risk staff by role, the five people to start with, and a retention assistant that reads questions about people, groups, pay, risk and the model (filters, rankings, comparisons, follow-ups, simple what-ifs) and calculates the answer from the dataset (rule-based, no language model, nothing sent to an outside AI service) |
 | **Employees** | Searchable list with risk levels and CSV download; each profile shows the score, SHAP reasons that add up to the model's estimate, and supportive next steps; **What if** tests overtime, pay, promotion, commute, satisfaction and balance |
 | **Insights** | Company-wide SHAP drivers, high-risk share by role, recorded attrition by overtime, tenure and satisfaction, manager actions, replacement cost planner |
 | **Model** | Switch between Logistic Regression (default) and Random Forest for the whole dashboard; recall, precision, F1 with intervals, ROC and precision-recall curves, threshold explorer, fairness by age and gender, cross-validation, and the second dataset |
@@ -290,13 +290,13 @@ The image listens on `$PORT` when the host sets it (Render, Railway, Spaces) and
 - *Render*: New → Web Service → connect the repo → Runtime **Docker** → deploy.
 - *Hugging Face Spaces*: create a Space with SDK **Docker**, push this repo to it, and add `app_port: 8501` to the Space README header.
 
-**Before you deploy:** run `python -m pytest -q` (69 tests) and click through all four pages locally once.
+**Before you deploy:** run `python -m pytest -q` (85 tests) and click through all four pages locally once.
 
 ---
 
 ## 9. Automated Testing & Verification
 
-RetainIQ includes a test suite of **69 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
+RetainIQ includes a test suite of **85 automated tests** validating data pipelines, model calibration, feature exclusions, SHAP calculations (including exact TreeSHAP additivity for the Random Forest engine), missing value handling, out-of-sample (honest) dashboard scoring for both engines, the holdout evaluation (it must reproduce `final_holdout_metrics.json`), the second-dataset experiment (on a synthetic stand-in with the Kaggle schema), and dashboard page structures.
 
 ### Execute All Tests
 Run from the repository root (`pytest` is in `requirements.txt`; it also runs the `unittest`-style test classes):
@@ -307,7 +307,7 @@ python -m pytest -q
 ### Expected Output
 ```text
 ................................                                         [100%]
-69 passed
+85 passed
 ```
 
 ### Other entry points
@@ -334,7 +334,7 @@ RetainIQ/
 │   ├── main.py                                # Entry point: navigation, sidebar, theme
 │   ├── common.py                              # Shared state, cached model access, UI helpers
 │   ├── actions.py                             # Carries out component requests; New Estimate form
-│   ├── assistant.py                           # Keyword answers for the assistant panel
+│   ├── assistant.py                           # Turns assistant questions into dataset queries
 │   ├── views/                                 # Overview, Employees, Insights, Model
 │   ├── frontend/                              # TypeScript source of the custom components
 │   ├── components/                            # Component CSS and compiled bundles

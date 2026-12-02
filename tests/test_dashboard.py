@@ -58,14 +58,55 @@ def test_component_requests_are_carried_out():
     assert not at.run().exception
 
 
-@pytest.mark.parametrize("question, expected", [
-    ("Tell me about EMP-2021", "EMP-2021"), ("EMP-9999?", "can't find"), ("how is research & development doing", "Research & Development:"),
-    ("sales representatives", "Sales Representative:"), ("does overtime matter?", "overtime"), ("how accurate is the model", "recall"),
-    ("who is most at risk", "Highest scores"), ("what drives risk", "moves scores most"), ("hello", "I can answer about"),
-])
-def test_assistant_answers_from_the_data(question, expected):
+@pytest.fixture(scope="module")
+def staff():
+    from app import common
+    df = common.scored_employees("lr")
+    return df[df["Attrition"] == "No"]
+
+
+def test_assistant_ranks_in_the_direction_asked(staff):
+    from app.assistant import answer, respond
+    safest = staff.loc[staff["Calibrated_Probability"].idxmin(), "Employee_Display_ID"]
+    riskiest = staff.loc[staff["Calibrated_Probability"].idxmax(), "Employee_Display_ID"]
+    first, ctx = respond("which employee has the lowest risk out of all departments")
+    assert safest in first and riskiest not in first
+    second, ctx = respond("i ask low risk", ctx)
+    assert safest in second and riskiest not in second
+    third, _ = respond("and in HR?", ctx)
+    assert "Human Resources" in third and "low risk" in third
+    assert riskiest in answer("who is most at risk") and safest in answer("who is least likely to leave")
+    assert "balance 1 of 4" in answer("who has the worst work life balance")
+
+
+def test_assistant_numbers_match_the_data(staff):
     from app.assistant import answer
-    assert expected in answer(question)
+    n = ((staff["OverTime"] == "Yes") & (staff["MonthlyIncome"] < 3000)).sum()
+    assert answer("how many employees work overtime and earn under 3000").endswith(f": {n}.")
+    n = ((staff["DistanceFromHome"] > 20) & (staff["Risk_Level"] == "High")).sum()
+    assert f"{n} in all" in answer("employees with commute over 20 miles and high risk")
+    pay = staff.loc[staff["JobRole"] == "Sales Executive", "MonthlyIncome"].mean()
+    assert f"${pay:,.0f}" in answer("average salary of sales executives")
+    assert f": {(staff['YearsAtCompany'] == 5).sum()}." in answer("count of employees with tenure 5 years")
+    assert f"{(staff['YearsSinceLastPromotion'] >= 5).sum()} in all" in answer("which employees have not been promoted in 5 years")
+    share = (staff["OverTime"] == "Yes").groupby(staff["Department"]).mean().idxmax()
+    assert answer("which department has the most overtime").startswith(share)
+    assert answer("which department has the highest attrition").startswith("Sales is highest")
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("Tell me about EMP-2021", "EMP-2021"), ("EMP-9999?", "can't find"), ("what if EMP-2021 stops overtime", "no overtime"),
+    ("how is research & development doing", "Research & Development"), ("sales representatives", "Sales Representative"),
+    ("does overtime matter?", "overtime"), ("does salary affect attrition", "by monthly salary"),
+    ("how accurate is the model", "recall"), ("random forest vs logistic regression", "Random Forest:"),
+    ("why are people leaving", "moves scores most"), ("averge salery by departmant", "Average monthly salary"),
+    ("highest risk person in each department", "in each department"), ("how many women are high risk", "not model inputs"),
+    ("who should we fire", "can't help"), ("how many people left in 2020", "no dates"), ("who has the most children", "didn't understand"), ("top 5 employees in sales", "Ranked by what"), ("how many job level 3 employees in sales", "job level exactly 3"), ("employees with risk 50%", "at least 50"), ("what is recall", "share of people who really left"),
+    ("how many employees have children", "didn't understand"), ("who is the president", "didn't understand"), ("", "didn't understand"),
+])
+def test_assistant_answers_or_says_it_cannot(question, expected):
+    from app.assistant import answer
+    assert expected.lower() in answer(question).lower()
 
 
 def test_shap_bars_add_up_to_the_model_estimate():

@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from app import common
-from app.assistant import answer
+from app.assistant import respond
 from src.model import ENGINES
 
 PAGES = ["Overview", "Employees", "Insights", "Model"]
@@ -40,7 +40,8 @@ def run_pending() -> None:
         st.session_state["department"] = value
     elif kind == "ask" and value.strip():
         chat = st.session_state.setdefault("chat", [])
-        chat.append({"q": value.strip()[:200], "a": answer(value)})
+        text, st.session_state["chat_context"] = respond(value[:200], st.session_state.get("chat_context"))
+        chat.append({"q": value.strip()[:200], "a": text})
         del chat[:-10]
     elif kind == "estimate":
         estimate_dialog()

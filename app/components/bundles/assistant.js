@@ -53,7 +53,7 @@ function button(className, onclick, label = "", ...children) {
 }
 
 // src/assistant.ts
-var collapsed = /* @__PURE__ */ new WeakMap(), LINKS = [
+var collapsed = /* @__PURE__ */ new WeakMap(), EXAMPLES = ["Who has the lowest risk?", "Which department has the highest attrition?", "How many people work overtime?"], LINKS = [
   { icon: "chart", title: "Performance Insights", text: "How well the scores work", action: { type: "page", value: "Model" } },
   { icon: "people", title: "Explore Employees", text: "See why each person scored", action: { type: "page", value: "Employees" } },
   { icon: "spark", title: "Create New Estimate", text: "Score a planned role", action: { type: "estimate" } },
@@ -73,9 +73,10 @@ function assistant(args) {
     "bubble",
     void 0,
     el("p", "", "\u{1F44B} Hi! I\u2019m your retention assistant."),
-    el("p", "", "Ask about an employee ID, a department, overtime or the model.")
+    el("p", "", "Ask about people, departments, pay, overtime or the model.")
   ));
   for (let m of data.chat) log.append(el("div", "bubble mine", m.q), el("div", "bubble", m.a));
+  data.chat.length || log.append(el("div", "examples", void 0, ...EXAMPLES.map((q) => button("example", () => act({ type: "ask", value: q }), "", el("span", "", q)))));
   let input = el("input", "");
   input.placeholder = "Ask about your data\u2026", input.setAttribute("aria-label", "Ask the assistant"), input.maxLength = 200;
   let send = el("button", "send", void 0, icon("send", 18));
@@ -103,8 +104,12 @@ function assistant(args) {
       button("ghost", () => act({ type: "page", value: "Insights" }), "", el("span", "", "View Details"))
     ),
     form,
-    el("p", "sub fine", "Keyword answers from this dataset. Not a generative AI.")
-  ), root.replaceChildren(el("header", "assist-head", void 0, el("span", "spark-icon", void 0, icon("spark", 24)), el("h2", "", "Retention Assistant"), toggle), body), sync(), log.scrollTop = log.scrollHeight;
+    el("p", "sub fine", "Answers are calculated from this dataset. Not a generative AI.")
+  ), root.replaceChildren(el("header", "assist-head", void 0, el("span", "spark-icon", void 0, icon("spark", 24)), el("h2", "", "Retention Assistant"), toggle), body), sync();
+  let newest = [...log.querySelectorAll(".mine")].pop(), show = () => {
+    newest && (log.scrollTop += newest.getBoundingClientRect().top - log.getBoundingClientRect().top);
+  };
+  show(), requestAnimationFrame(show);
 }
 export {
   assistant as default

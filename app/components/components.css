@@ -171,8 +171,11 @@
 .assist-head { display: flex; align-items: center; gap: 10px; } .assist-head h2 { flex: 1; }
 .spark-icon, .link-icon { display: grid; color: #4a63e7; }
 .assist-body { margin-top: 14px; } .assist-body[hidden] { display: none; }
-.log { display: grid; gap: 8px; max-height: 330px; overflow-y: auto; margin-bottom: 16px; }
-.bubble { display: grid; gap: 8px; padding: 13px 15px; border-radius: 12px; background: #e6eefd; font-size: 13px; overflow-wrap: anywhere; }
+.log { display: grid; gap: 8px; max-height: 420px; overflow-y: auto; margin-bottom: 16px; }
+.bubble { display: grid; gap: 8px; padding: 13px 15px; border-radius: 12px; background: #e6eefd; font-size: 13px; overflow-wrap: anywhere; white-space: pre-line; }
+.examples { display: grid; gap: 6px; justify-items: start; }
+.riq .example { padding: 6px 12px; border: 1px solid #d5dffa; border-radius: 10px; background: #fff; color: #4058d6; font-size: 12px; text-align: left; }
+.riq .example:hover { background: var(--soft); }
 .bubble.mine { justify-self: end; color: #fff; background: #4a63e7; }
 .riq .link { width: 100%; display: flex; align-items: center; gap: 14px; margin-bottom: 10px; padding: 13px 14px; text-align: left; border: 1px solid #edf1fa; background: rgb(255 255 255 / 0.7); }
 .link .who strong { font-size: 13px; } .link .sub { font-size: 12px; white-space: normal; }
